@@ -1,18 +1,19 @@
 /**
- * HTTP plumbing shared by every host route: the official trust-fence gate,
+ * HTTP plumbing shared by every host route: owner-Peer authorisation,
  * uniform JSON responses, the error-envelope mapping from `ZoteroError`, and
  * bounded request-body reading with media-type validation.
  *
- * The handler shape and helpers mirror the official custom-route example
- * `@deepseek-ai/dsh-host-open-in-app` (`sendJson`, `sendMethodNotAllowed`,
- * `readBoundedBody`, reject-first handler prologue) so this plugin's route
- * table follows the same request-trust contract:
+ * Trust and authentication are the WebServer's, not this module's: the route
+ * table declares `auth` (`required` everywhere except the minimal-public
+ * `health`), `WebServer.handle()` runs the composition's source fence and
+ * credential admission, and the handler receives the admitted `peer`. A
+ * handler therefore only decides what an ADMITTED identity may do — here:
+ * only the library owner.
  *
- * 1. `connection.requestRejection(req)` first — the fence defeats DNS
- *    rebinding and cross-site browser calls (Host check, `sec-fetch-site:
- *    cross-site` refusal, same-authority `Origin`) and requires an
- *    authenticated browser or API Peer cookie; 403 untrusted / 401
- *    unauthenticated.
+ * The handler prologue mirrors the official custom-route example
+ * `@deepseek-ai/dsh-host-open-in-app`, in this order:
+ *
+ * 1. Owner gate — an admitted non-owner Peer (e.g. a share viewer) is `403`.
  * 2. Method gate — anything but the declared method is `405` + `Allow`.
  * 3. `Content-Type: application/json` gate for bodies — `415` otherwise.
  * 4. Bounded body read — `413` past the ceiling (stream drained).
@@ -24,7 +25,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { ZoteroError, type ZoteroErrorCode } from '../domain/model.ts'
 import type { ErrorCode, ErrorResponse } from '../shared/protocol.ts'
-import type { ConnectionFace } from './services.ts'
+import type { PeerFace } from './services.ts'
 
 /** Structurally minimal request the handlers need (node:http IncomingMessage). */
 export type RouteRequest = IncomingMessage
@@ -92,22 +93,18 @@ export function sendUnknownError(res: RouteResponse, error: unknown): void {
 }
 
 /**
- * Apply the official trust fence. Resolves `true` when the request was
- * rejected (and answered); `false` means the request is trusted and
- * authenticated and the handler may proceed.
+ * Owner gate for an ALREADY admitted Peer. The WebServer rejected untrusted
+ * sources and unauthenticated callers before this handler ran; what remains
+ * is identity: only the library owner may reach Zotero data. A missing Peer
+ * (which a `required` route never produces) fails closed.
  */
-export function rejectUntrusted(req: RouteRequest, res: RouteResponse, connection: ConnectionFace | undefined): boolean {
-  if (connection === undefined) {
-    // Defensive: handlers must not even be reachable without the fence. A
-    // missing connection service means no protected surface at all.
-    sendError(res, 503, 'service_unavailable', 'The DSH connection service is not available; this route is disabled.')
-    return true
-  }
-  const rejection = connection.requestRejection(req)
-  if (rejection === undefined) return false
-  res.statusCode = rejection
-  res.end()
-  return true
+export function admittedOwner(peer: PeerFace | undefined): boolean {
+  return peer !== undefined && peer.principal.kind === 'owner'
+}
+
+/** `403` for an admitted identity that is not the library owner. */
+export function sendForbidden(res: RouteResponse): void {
+  sendError(res, 403, 'forbidden', 'owner access required')
 }
 
 /** Media type of a `Content-Type` header, lowercased, parameters stripped. */

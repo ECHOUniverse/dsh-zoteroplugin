@@ -1,6 +1,6 @@
 {
   "name": "@hanxu131/dsh-zotero",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "DSH 内访问与操作 Zotero 文库的独立插件（右侧标签：检索、详情、PDF、注释、高亮与 Agent 工具）",
   "type": "module",
   "main": "lib/index.js",
@@ -17,7 +17,7 @@
   "license": "Apache-2.0",
   "author": "hanxu131",
   "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "zotero", "reference", "literature"],
-  "engines": { "node": "^22.19.0 || >=24", "dsh": ">=0.2.1-rc.1 <0.3.0-0" },
+  "engines": { "node": "^22.19.0 || >=24", "dsh": ">=0.2.3-alpha.2 <0.3.0-0" },
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },

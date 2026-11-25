@@ -59,15 +59,17 @@ seam，全部通过；`npm run verify` 全绿——`tsc --noEmit` 无错、build
   两次 Zotero 解析 + realpath 比对缓解符号链接替换竞态（有专门测试）；字节
   按范围分块读取（2 MiB），不整文件进 JSON；pdf.js 静态资源（cmaps/
   standard_fonts/wasm）按「kind 白名单 + 文件名白名单」服务，无路径遍历面。
-- **安全路由**（`src/host/routes.ts`）：`/dsh-zotero` 下除 `health` 外全部经
-  官方 `ctx.connection.requestRejection` 认证与信任门（401/403），写路由再校验
+- **安全路由**（`src/host/routes.ts`）：`/dsh-zotero` 下除 `health`（`anonymous`，
+  仅插件标识）外全部声明 `auth: 'required'`，由 DSH WebServer 完成来源栅栏与
+  凭据准入（401/403/503 都在 handler 之前），handler 再校验 owner principal
+  （已准入的 share viewer → 403）；写路由再校验
   method（405）、JSON content-type（415）、body 上限（413）与字段（400）。
   覆盖 status、libraries、collections、items 搜索、item 详情、children、
   annotations（含会话高亮）、export、SSE `/events`（上限 + Last-Event-ID 重放）、
   **`/pdf/info`、`/pdf/part`（2 MiB 分块）、`/pdfjs/<kind>/<file>` 静态资源**
   与写路由（含 **`/writes/highlights/save|clear`** UI 写路由——显式 UI 动作
   不经 DSH 审批，但走同一 Zotero 授权门面；clear 仅会话态，绝不删 Zotero
-  注释）。无 `connection` 服务时受保护路由 503。
+  注释）。无准入权威（`connection` 服务）时受保护路由由 WebServer 直接 503。
 - **Agent 工具**（`src/tools/`，19 个）：只读/视图工具（`open_item` 支持
   PDF page/quote 定位，quote 失败报 `quote_not_found`；`show_items` 经 SSE 推
   导航意图）、**M4 工具 `read_fulltext`（页标记/印刷页码/预算与续读提示/扫描版

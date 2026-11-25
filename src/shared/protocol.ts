@@ -9,9 +9,11 @@
  * imports, so both halves and the test suite can import it freely.
  *
  * Security posture (task red lines):
- * - Every route except `health` requires an authenticated DSH browser or API
- *   Peer, enforced with the official `ctx.connection.requestRejection` fence
- *   (Host/Origin check, `sec-fetch-site: cross-site` refusal, cookie auth).
+ * - Every route except `health` declares `auth: 'required'`, so the DSH
+ *   WebServer admits only a live browser or API Peer (Host/Origin check,
+ *   `sec-fetch-site: cross-site` refusal, cookie/token authentication) and the
+ *   handler additionally requires the owner principal.
+ * - `health` is `anonymous` but minimal: plugin identity only, no library data.
  * - No wire type may carry the Zotero API key or server id.
  * - Error payloads use the uniform `{ error: { code, message, details? } }`
  *   envelope and never echo credentials.
@@ -23,7 +25,7 @@
 export const PLUGIN_NAME = '@hanxu131/dsh-zotero'
 
 /** Plugin version; `tests/protocol.test.ts` keeps this in sync with package.json. */
-export const PLUGIN_VERSION = '0.2.0'
+export const PLUGIN_VERSION = '0.2.1'
 
 /**
  * Route namespace this bundle claims on the DSH webServer. One `prefix`

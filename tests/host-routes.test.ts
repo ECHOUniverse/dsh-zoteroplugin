@@ -1,11 +1,14 @@
 /**
  * Host route-table tests: the exact handlers the host half registers on the
- * DSH webServer, exercised as plain `(req, res)` calls against a fake Zotero
- * Local API (spec §8 seam).
+ * DSH webServer, exercised against a fake Zotero Local API (spec §8 seam).
  *
- * Security cases use a stand-in for the official `ctx.connection` trust
- * fence implementing its documented contract: loopback Host, `sec-fetch-site:
- * cross-site` refusal, same-authority `Origin`, authenticated Peer required.
+ * Security cases run through `mountRoutes`, which dispatches exactly like the
+ * installed WebServer (DSH 0.2.3): route `auth` policy -> composition source
+ * fence (loopback Host, `sec-fetch-site` refusal, same-authority `Origin`) ->
+ * anonymous allow / 503 without an authority / 401 without a credential ->
+ * `handler(req, res, peer)`. The plugin itself performs no trust check, so a
+ * regression that reintroduces one (the retired `connection.requestRejection`
+ * fence) fails here instead of hiding behind a permissive stub.
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { createServer, type Server } from 'node:http'
@@ -79,22 +82,66 @@ describe('official trust fence on protected routes', () => {
     await fake.close()
   })
 
-  it('serves no protected route at all when the connection service is absent', async () => {
+  it('answers 503 on every protected route when no admission authority exists', async () => {
+    // The route declares `required`, so without the composition's admission
+    // authority the WebServer itself refuses before any handler code runs.
     const fake = await startFakeZotero()
     const mounted = await mountRoutes(fake, { withConnection: false })
     const res = await mounted.call(ROUTES.status)
     expect(res.status).toBe(503)
-    const body = res.json() as { error: { code: string } }
-    expect(body.error.code).toBe('service_unavailable')
-    // health stays minimal-public even without the fence.
+    expect(res.body).not.toContain('state')
+    // health stays minimal-public even without the authority (anonymous).
     const health = await mounted.call(ROUTES.health)
     expect(health.status).toBe(200)
+    await mounted.close()
+    await fake.close()
+  })
+
+  it('refuses an admitted Peer that is not the library owner with 403', async () => {
+    // A share viewer is admitted by the composition but must never reach
+    // Zotero data: the handler owns that decision (principal, not transport).
+    const fake = await startFakeZotero()
+    const mounted = await mountRoutes(fake, { principal: 'share-viewer' })
+    const res = await mounted.call(ROUTES.status)
+    expect(res.status).toBe(403)
+    const body = res.json() as { error: { code: string } }
+    expect(body.error.code).toBe('forbidden')
+    const items = await mounted.call(ROUTES.items)
+    expect(items.status).toBe(403)
+    await mounted.close()
+    await fake.close()
+  })
+
+  it('advertises health as anonymous so a credential-free probe still works', async () => {
+    const fake = await startFakeZotero()
+    const mounted = await mountRoutes(fake, { authenticated: false })
+    const health = await mounted.call(ROUTES.health)
+    expect(health.status).toBe(200)
+    expect((health.json() as { ok: boolean }).ok).toBe(true)
+    // …while every library route stays closed on the same connection.
+    const status = await mounted.call(ROUTES.status)
+    expect(status.status).toBe(401)
     await mounted.close()
     await fake.close()
   })
 })
 
 describe('status (real probe)', () => {
+  it('answers the tab status probe for an admitted Peer (no self-built fence)', async () => {
+    // Regression for the DSH 0.2.3 upgrade: the handler used to call the
+    // retired `connection.requestRejection`, which threw a 500 on every
+    // /dsh-zotero/status request and made the client render the misleading
+    // 「无法连接插件宿主路由」 card. Admission belongs to the WebServer now.
+    const fake = await startFakeZotero()
+    const mounted = await mountRoutes(fake)
+    const res = await mounted.call(ROUTES.status)
+    expect(res.status).toBe(200)
+    expect(res.body).not.toContain('requestRejection')
+    expect(res.body).not.toContain('"code":"internal"')
+    await mounted.close()
+    await fake.close()
+  })
+
   it('reports ready with the Zotero version when the local API answers', async () => {
     const fake = await startFakeZotero()
     const mounted = await mountRoutes(fake)
@@ -462,9 +509,9 @@ describe('SSE /events (view intents, viewSeq state)', () => {
   it('streams live intents with monotonic ids and JSON payloads', async () => {
     const fake = await startFakeZotero()
     const mounted = await mountRoutes(fake)
-    const handler = mounted.webServer.routes[0]!.handler as (req: unknown, res: unknown) => Promise<void>
-    const res = new MockResponse()
-    await handler(mockRequest({ url: ROUTES.events }), res)
+    // Through the WebServer's admission: a protected handler has no route to
+    // run without an admitted owner Peer.
+    const res = await mounted.call(ROUTES.events)
     expect(res.status).toBe(200)
     expect(res.contentType).toContain('text/event-stream')
     expect(res.chunks[0]).toBe('retry: 3000\n\n')
@@ -489,9 +536,7 @@ describe('SSE /events (view intents, viewSeq state)', () => {
     const mounted = await mountRoutes(fake)
     mounted.session.events.publish({ kind: 'open_item', library: 'user', key: 'PAPERAAA' })
     mounted.session.events.publish({ kind: 'open_item', library: 'user', key: 'PDFATTAA' })
-    const handler = mounted.webServer.routes[0]!.handler as (req: unknown, res: unknown) => Promise<void>
-    const res = new MockResponse()
-    await handler(mockRequest({ url: ROUTES.events, headers: { 'last-event-id': '1' } }), res)
+    const res = await mounted.call(ROUTES.events, { headers: { 'last-event-id': '1' } })
     const stream = res.body
     expect(stream).not.toContain('id: 1\n')
     expect(stream).toContain('id: 2')
@@ -503,12 +548,9 @@ describe('SSE /events (view intents, viewSeq state)', () => {
   it('caps concurrent streams and frees the slot on close', async () => {
     const fake = await startFakeZotero()
     const mounted = await mountRoutes(fake)
-    const handler = mounted.webServer.routes[0]!.handler as (req: unknown, res: unknown) => Promise<void>
     const open: MockResponse[] = []
     for (let index = 0; index < 16; index++) {
-      const res = new MockResponse()
-      await handler(mockRequest({ url: ROUTES.events }), res)
-      open.push(res)
+      open.push(await mounted.call(ROUTES.events))
     }
     const overflow = await mounted.call(ROUTES.events)
     expect(overflow.status).toBe(503)

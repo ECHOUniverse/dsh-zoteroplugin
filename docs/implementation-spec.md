@@ -32,10 +32,10 @@ Context Chip/Card 承载，自动化层已完成、真机 V-13 待验收）。
 > fake Zotero 回放测试）之上，本阶段落地：
 >
 > - **`host/`**：`services.ts`（DSH 服务面本地结构化类型 + 防御式查找，官方
->   `dsh-host-open-in-app` 同款模式；0.2.1-rc.2 官方包未发布 npm，运行时无法从
->   插件目录 import，注册点本身仍是官方 `ctx.webServer.register` /
->   `ctx.connection.requestRejection` / `ctx.credentials.*` / `ctx.tools.register`
->   / `ctx.approval.request`）；`keystore.ts`（官方 credentials durable
+>   `dsh-host-open-in-app` 同款模式；官方包未发布 npm，运行时无法从插件目录
+>   import，注册点本身仍是官方 `ctx.webServer.register`（`auth` 策略 + 已准入
+>   `peer`）/ `ctx.credentials.*` / `ctx.tools.register` / `ctx.approval.request`）；
+>   `keystore.ts`（官方 credentials durable
 >   per-plugin grant record 持久 KeyStore，`zotero/server-<sha256 指纹>`，payload
 >   核验 serverId；无 credentials 服务退化为内存 KeyStore，不猜测落盘路径）；
 >   `session.ts`（`ZoteroSession` 门面 + 配置热更新安全重建 + 事件 hub）；

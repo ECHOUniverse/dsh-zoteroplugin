@@ -23,7 +23,7 @@ describe('package manifest', () => {
     expect(manifest.dsh.bundle.patch).toBe('./cordis.patch.yml')
     expect(manifest.dsh.client.platform).toBe('web')
     expect(manifest.dsh.client.inject).toEqual(['@deepseek-ai/dsh-client-ui-sidebar-right'])
-    expect(manifest.engines.dsh).toBe('>=0.2.1-rc.1 <0.3.0-0')
+    expect(manifest.engines.dsh).toBe('>=0.2.3-alpha.2 <0.3.0-0')
   })
 
   it('ships the license set and no source maps', () => {

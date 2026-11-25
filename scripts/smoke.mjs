@@ -225,17 +225,85 @@ function createWebServerStub() {
   }
 }
 
-/** Stand-in for the official connection trust fence (documented contract). */
-function createConnectionStub({ authenticated = true } = {}) {
-  return {
-    requests: 0,
-    requestRejection(req) {
-      this.requests += 1
-      const host = String(req.headers?.host ?? '')
-      if (!/^127\.0\.0\.1(:\d+)?$/.test(host) && !/^localhost(:\d+)?$/.test(host)) return 403
-      if (String(req.headers?.['sec-fetch-site'] ?? '') === 'cross-site') return 403
-      return authenticated ? undefined : 401
-    },
+/**
+ * Presence marker for the composition's admission authority (the Connection
+ * service). Since DSH 0.2.3 the plugin never calls it: the WebServer asks it
+ * for admission through `webserver/authorize` before any handler runs. The
+ * counter records that admission was consulted for a `required` route.
+ */
+function createConnectionStub() {
+  return { requests: 0 }
+}
+
+/**
+ * Dispatch exactly like the installed WebServer (DSH 0.2.3): route `auth`
+ * policy -> composition source fence (403) -> anonymous allow / 503 without an
+ * admission authority / 401 without a credential -> handler(req, res, peer).
+ */
+function createDispatcher(webServer, connection, options = {}) {
+  const { authority = true, authenticated = true, principal = 'owner' } = options
+  const routes = webServer.routes
+  const match = (pathname) => {
+    const exact = routes.find((route) => route.kind === 'exact' && route.path === pathname)
+    if (exact !== undefined) return exact
+    let best
+    for (const route of routes) {
+      if (route.kind !== 'prefix') continue
+      if (pathname !== route.path && !pathname.startsWith(`${route.path}/`)) continue
+      if (best === undefined || route.path.length > best.path.length) best = route
+    }
+    return best
+  }
+  return async function dispatch(req) {
+    const res = createResponseSink()
+    const target = new URL(req.url, 'http://dsh.invalid')
+    const route = match(target.pathname)
+    if (route === undefined) {
+      res.statusCode = 404
+      res.end()
+      return res
+    }
+    const facts = { headers: req.headers, method: req.method, url: target, transport: 'http' }
+    const rule = route.auth
+    const policy = typeof rule === 'function' ? rule(facts) : (rule ?? 'required')
+    if (policy === 'deny') {
+      res.statusCode = 403
+      res.end()
+      return res
+    }
+    const host = String(req.headers.host ?? '')
+    const loopback = /^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/.test(host)
+    const origin = req.headers.origin
+    let sameOrigin = true
+    if (origin !== undefined) {
+      try {
+        sameOrigin = new URL(String(origin)).host === host
+      } catch {
+        sameOrigin = false
+      }
+    }
+    if (!loopback || String(req.headers['sec-fetch-site'] ?? '') === 'cross-site' || !sameOrigin) {
+      res.statusCode = 403
+      res.end()
+      return res
+    }
+    if (policy === 'anonymous') {
+      await route.handler(req, res, undefined)
+      return res
+    }
+    connection.requests += 1
+    if (!authority) {
+      res.statusCode = 503
+      res.end()
+      return res
+    }
+    if (!authenticated) {
+      res.statusCode = 401
+      res.end()
+      return res
+    }
+    await route.handler(req, res, { principal: { kind: principal }, signal: new AbortController().signal })
+    return res
   }
 }
 
@@ -331,9 +399,10 @@ for (const pdfTool of ['read_fulltext', 'find_in_pdf', 'highlight', 'clear_highl
 assert.equal(ctx.tools.registered.includes('delete_items'), false, 'no deletion tool')
 assert.ok(cleanups.length >= 1, 'effect cleanup registered')
 
-// health endpoint: minimal-public (no fence consult), identity only.
-const health = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/health'), health)
+const dispatch = createDispatcher(webServer, connection)
+
+// health endpoint: anonymous (no credential, no admission consult), identity only.
+const health = await dispatch(requestLike('/dsh-zotero/health'))
 assert.equal(health.statusCode, 200)
 assert.ok(health.headers['content-type'].startsWith('application/json'), 'health must answer JSON')
 const healthBody = JSON.parse(health.body)
@@ -341,79 +410,78 @@ assert.equal(healthBody.ok, true)
 assert.equal(healthBody.plugin, PLUGIN_NAME)
 assert.equal(typeof healthBody.version, 'string', 'health must carry a version string')
 assert.ok(healthBody.version.length > 0, 'health version must be non-empty')
-assert.equal(connection.requests, 0, 'health must not depend on the trust fence')
+assert.equal(connection.requests, 0, 'health must not consult admission')
 
 // status endpoint: a REAL probe against a closed port → not_running (never
-// the constant `unknown` skeleton answer).
-const status = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/status'), status)
-assert.equal(status.statusCode, 200)
+// the constant `unknown` skeleton answer), for an admitted owner Peer.
+const status = await dispatch(requestLike('/dsh-zotero/status'))
+assert.equal(status.statusCode, 200, 'an admitted request must not surface an internal error')
 const statusBody = JSON.parse(status.body)
 assert.equal(statusBody.state, 'not_running', `status must really probe (got ${statusBody.state})`)
 assert.notEqual(statusBody.state, 'unknown', 'skeleton behavior removed')
-assert.ok(connection.requests > 0, 'protected routes consult the trust fence')
+assert.ok(connection.requests > 0, 'required routes are admitted before the handler')
 
-// unauthenticated requests are refused with 401 before any data access.
-const lockedConnection = createConnectionStub({ authenticated: false })
+// unauthenticated requests are refused with 401 before any handler code runs.
+const lockedConnection = createConnectionStub()
 const lockedWebServer = createWebServerStub()
 const lockedRuntime = host.createRuntime(
   { webServer: lockedWebServer, connection: lockedConnection },
   { localApiBaseUrl: { get: () => deadBaseUrl } },
 )
-const lockedHandler = lockedWebServer.routes[0].handler
-const locked = createResponseSink()
-await lockedHandler(requestLike('/dsh-zotero/status'), locked)
+const lockedDispatch = createDispatcher(lockedWebServer, lockedConnection, { authenticated: false })
+const locked = await lockedDispatch(requestLike('/dsh-zotero/status'))
 assert.equal(locked.statusCode, 401, 'unauthenticated status must be 401')
-const lockedItems = createResponseSink()
-await lockedHandler(requestLike('/dsh-zotero/items?q=x'), lockedItems)
+const lockedItems = await lockedDispatch(requestLike('/dsh-zotero/items?q=x'))
 assert.equal(lockedItems.statusCode, 401, 'unauthenticated reads must be 401')
 await lockedRuntime.dispose()
 
-// cross-site fetch metadata is refused with 403.
-const csrf = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/status', { headers: { 'sec-fetch-site': 'cross-site' } }), csrf)
+// cross-site fetch metadata and a foreign Origin are refused with 403.
+const csrf = await dispatch(requestLike('/dsh-zotero/status', { headers: { 'sec-fetch-site': 'cross-site' } }))
 assert.equal(csrf.statusCode, 403, 'cross-site requests must be 403')
+const foreignOrigin = await dispatch(requestLike('/dsh-zotero/status', { headers: { origin: 'http://evil.example' } }))
+assert.equal(foreignOrigin.statusCode, 403, 'foreign Origin must be 403')
+const badHost = await dispatch(requestLike('/dsh-zotero/health', { headers: { host: 'attacker.example' } }))
+assert.equal(badHost.statusCode, 403, 'anonymous health is still source-fenced')
 
-// Without a connection service, protected routes serve nothing (503) while
-// health stays minimal-public.
+// An admitted Peer that is not the library owner is refused by the handler.
+const shareViewer = createDispatcher(webServer, connection, { principal: 'share-viewer' })
+const viewer = await shareViewer(requestLike('/dsh-zotero/status'))
+assert.equal(viewer.statusCode, 403, 'non-owner Peer must be 403')
+assert.equal(JSON.parse(viewer.body).error.code, 'forbidden')
+
+// Without an admission authority, `required` routes are refused (503) while
+// health stays anonymous.
 const noFenceWebServer = createWebServerStub()
+const noFenceConnection = createConnectionStub()
 const noFenceRuntime = host.createRuntime(
   { webServer: noFenceWebServer },
   { localApiBaseUrl: { get: () => deadBaseUrl } },
 )
-const noFenceHandler = noFenceWebServer.routes[0].handler
-const bare = createResponseSink()
-await noFenceHandler(requestLike('/dsh-zotero/status'), bare)
-assert.equal(bare.statusCode, 503, 'protected route without connection service must be 503')
-const bareHealth = createResponseSink()
-await noFenceHandler(requestLike('/dsh-zotero/health'), bareHealth)
-assert.equal(bareHealth.statusCode, 200, 'health stays minimal-public')
+const noFenceDispatch = createDispatcher(noFenceWebServer, noFenceConnection, { authority: false })
+const bare = await noFenceDispatch(requestLike('/dsh-zotero/status'))
+assert.equal(bare.statusCode, 503, 'required route without an admission authority must be 503')
+const bareHealth = await noFenceDispatch(requestLike('/dsh-zotero/health'))
+assert.equal(bareHealth.statusCode, 200, 'health stays anonymous')
 await noFenceRuntime.dispose()
 
 // The M4 PDF surface answers for real: info rejects a garbage key with the
 // envelope (400) — proving the route is registered and validated, not 501.
-const pdfInfo = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/pdf/info?library=user&attachment=SHORTKEY'), pdfInfo)
+const pdfInfo = await dispatch(requestLike('/dsh-zotero/pdf/info?library=user&attachment=SHORTKEY'))
 assert.equal(pdfInfo.statusCode, 400)
 assert.equal(JSON.parse(pdfInfo.body).error.code, 'invalid_input')
-const pdfPart = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/pdf/part?library=user&attachment=SHORTKEY&part=0'), pdfPart)
+const pdfPart = await dispatch(requestLike('/dsh-zotero/pdf/part?library=user&attachment=SHORTKEY&part=0'))
 assert.equal(pdfPart.statusCode, 400)
 // Static pdf.js assets refuse non-whitelisted kinds/files.
-const pdfAsset = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/pdfjs/evil/whatever.bin'), pdfAsset)
+const pdfAsset = await dispatch(requestLike('/dsh-zotero/pdfjs/evil/whatever.bin'))
 assert.equal(pdfAsset.statusCode, 404)
 // UI highlight write routes exist (empty body → 400 invalid_input).
-const hlSave = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/writes/highlights/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"ids":"nope"}' }), hlSave)
+const hlSave = await dispatch(requestLike('/dsh-zotero/writes/highlights/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"ids":"nope"}' }))
 assert.equal(hlSave.statusCode, 400)
-const hlClear = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/writes/highlights/clear', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), hlClear)
+const hlClear = await dispatch(requestLike('/dsh-zotero/writes/highlights/clear', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }))
 assert.equal(hlClear.statusCode, 200)
 
 // unknown endpoint under the namespace
-const missing = createResponseSink()
-await route.handler(requestLike('/dsh-zotero/nothing'), missing)
+const missing = await dispatch(requestLike('/dsh-zotero/nothing'))
 assert.equal(missing.statusCode, 404)
 
 while (cleanups.length > 0) cleanups.pop()()

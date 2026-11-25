@@ -2,17 +2,23 @@
  * Structural faces of the DSH host services this plugin consumes, typed
  * locally instead of imported.
  *
- * Rationale (documented deviation): the official 0.2.1-rc.2 packages are
- * distributed inside the DSH runtime (`@deepseek-ai/dsh` install tree) and
- * are not resolvable from a third-party plugin directory; the npm registry
- * only carries stale 0.0.1-rc.1 versions. The official host plugin
- * `dsh-host-open-in-app` uses the same pattern — its `connectionOf(ctx)`
- * helper reads the service defensively and types it locally ("The
- * composition's connection service (typed locally: its package is
- * browser-side)"). The runtime registration points remain the official ones:
- * `ctx.webServer.register`, `ctx.connection.requestRejection`,
- * `ctx.credentials.readRecord/modifyRecord/deleteRecord`,
- * `ctx.tools.register`, `ctx.approval.request`.
+ * Rationale (documented deviation): the official packages are distributed
+ * inside the DSH runtime (`@deepseek-ai/dsh` install tree) and are not
+ * resolvable from a third-party plugin directory; the npm registry only
+ * carries stale versions. The official host plugin `dsh-host-open-in-app`
+ * uses the same pattern (it types the route carrier locally). The runtime
+ * registration points remain the official ones: `ctx.webServer.register`,
+ * `ctx.credentials.readRecord/modifyRecord/deleteRecord`, `ctx.tools.register`,
+ * `ctx.approval.request`.
+ *
+ * Route admission contract (DSH 0.2.3): the plugin declares a route with an
+ * `auth` policy and a `handler(req, res, peer?)`. Admission is NOT the
+ * plugin's job. `WebServer.handle()` builds a `WebAuthRequest`, asks the
+ * composition through the `webserver/authorize` event — answered by
+ * `@deepseek-ai/dsh-client-connection`, which applies the Host / `Origin` /
+ * `sec-fetch-site` source fence and then credential verification — and only
+ * calls the handler after an admission. `anonymous` routes may receive no
+ * Peer; `required` routes answer 401/403/503 before any handler code runs.
  *
  * Consumption contract (real-mount 0.2.1-rc.5 lesson): composition services
  * live in sibling Cordis fibers and are only readable from a fiber that
@@ -28,34 +34,54 @@
 import { createHash } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
+/** One route authentication policy (`WebAuthPolicy`). */
+export type WebAuthPolicy = 'anonymous' | 'required' | 'deny'
+
+/**
+ * Request facts a route's auth selector reads (`WebAuthRequest`).
+ * The installed WebServer supplies an absolute `URL` for the request.
+ */
+export interface WebAuthRequest {
+  readonly headers: IncomingMessage['headers'] | Record<string, string | string[] | undefined>
+  readonly method?: string | undefined
+  readonly url: URL
+  readonly transport: 'http' | 'upgrade'
+}
+
+/** Fixed policy or a synchronous per-request selector (`WebAuthenticationRule`). */
+export type WebAuthenticationRule = WebAuthPolicy | ((request: WebAuthRequest) => WebAuthPolicy)
+
+/**
+ * The admitted Peer the WebServer hands to a handler (`PeerScope` subset).
+ * Trust and credential verification already happened, so handlers only read
+ * identity. `principal.kind` is `'owner'` for this Desktop's browser session
+ * and for Token API peers; a share viewer is not the library owner.
+ */
+export interface PeerFace {
+  readonly principal: { readonly kind: string }
+  readonly signal?: AbortSignal | undefined
+}
+
 /** Minimal `register` face of `@deepseek-ai/dsh-host-webserver` (`WebServer.register`). */
 export interface WebServerFace {
   register(route: {
     kind: 'exact' | 'prefix'
     path: string
-    handler: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>
+    /** Owns the response; the WebServer admitted the Peer before calling. */
+    handler: (req: IncomingMessage, res: ServerResponse, peer?: PeerFace) => void | Promise<void>
+    /** Defaults to `required`; `anonymous` handlers may receive no Peer. */
+    auth?: WebAuthenticationRule
   }): () => void
 }
 
 /**
- * Request headers as the official fence reads them (`ConnectionTrustRequest`):
- * `node:http` headers are accepted as-is.
+ * Presence marker for `@deepseek-ai/dsh-client-connection`. The plugin never
+ * calls this service: it answers the WebServer's `webserver/authorize` event
+ * with the admitted Peer or a 401/403/503 rejection. The route table mounts
+ * only where that admission authority is present, so a composition without it
+ * exposes no library surface at all.
  */
-export interface TrustHeaders {
-  readonly headers: IncomingMessage['headers'] | Record<string, string | string[] | undefined>
-}
-
-/**
- * Minimal trust/authentication face of `@deepseek-ai/dsh-client-connection`
- * (`HostConnectionHandle.requestRejection`). Returns the HTTP status that
- * refuses the request (401 unauthenticated, 403 untrusted — including
- * `sec-fetch-site: cross-site` and cross-origin `Origin`), or `undefined`
- * when the request may proceed. This is the official guard for custom
- * webServer routes; it defeats DNS rebinding and cross-site browser calls.
- */
-export interface ConnectionFace {
-  requestRejection(request: TrustHeaders): 401 | 403 | undefined
-}
+export type ConnectionFace = object
 
 /**
  * Durable record face of `@deepseek-ai/dsh-credentials`

@@ -19,9 +19,10 @@
  *      相同的必需对；无认证栅栏的 webServer 不构成可用的路由通道）；
  *    - `['tools']` → Agent 工具（approval 不在此 effect 内，见第 5 条）。
  *    服务永不出现的 profile 上回调不执行、插件保持已激活——不拖垮 profile。
- * 3. 文库路由全部经官方 `ctx.connection.requestRejection` 认证与信任门
- *    （已认证浏览器或 API Peer；Host/Origin/Sec-Fetch-Site 防护在门内）。
- *    `health` 最小公开，仅返回插件标识，不含文库数据。
+ * 3. 文库路由声明 `auth` 策略（除 `health` 外均 `required`），由 DSH 的
+ *    WebServer 完成信任与认证准入（Host/Origin/Sec-Fetch-Site 来源防护 +
+ *    凭据校验），handler 只接收已准入 `peer` 并校验 owner 身份。
+ *    `health` 最小公开（`anonymous`），仍过来源防护，仅返回插件标识。
  * 4. Zotero key 经官方 credentials durable per-plugin record 持久化的设计见
  *    `host/services.ts`；会话能力全部晚绑定：`['credentials']`（持久
  *    KeyStore 生效，client 按需安全重建；解绑回内存且不外带 key）、
@@ -120,7 +121,7 @@ export function createRuntime(ctx: unknown, config: Config, services: HostServic
   })
   const cleanups: (() => void)[] = []
   if (services.webServer !== undefined) {
-    cleanups.push(registerRoutes(services.webServer, { session, ...(services.connection !== undefined ? { connection: services.connection } : {}) }))
+    cleanups.push(registerRoutes(services.webServer, { session }))
   }
   if (services.tools !== undefined) {
     cleanups.push(registerTools(services.tools, { session, ...(services.approval !== undefined ? { approval: services.approval } : {}) }))
@@ -156,14 +157,14 @@ export function apply(ctx: Context, config: Config): void {
   // the approval service may activate before or after the tools fiber.
   const approvalRef: { current: HostServices['approval'] } = { current: undefined }
 
-  // Route carrier — the same required pair `dsh-host-open-in-app` declares:
-  // routes are the authenticated browser/API channel, and a webServer without
-  // the official connection fence is not one.
+  // Route carrier. The route table declares its own `auth` policies, so the
+  // WebServer needs the composition's admission authority (the Connection
+  // service answering `webserver/authorize`) to be present: without it a
+  // `required` route could never admit anyone. Mount only with both, and read
+  // the connection service solely as that presence signal — the plugin never
+  // calls it.
   ctx.inject(['webServer', 'connection'], (svcCtx) =>
-    registerRoutes(serviceOf<WebServerFace>(svcCtx, 'webServer'), {
-      session,
-      connection: serviceOf<ConnectionFace>(svcCtx, 'connection'),
-    }),
+    registerRoutes(serviceOf<WebServerFace>(svcCtx, 'webServer'), { session }),
   )
 
   // Agent tools — registered once per tools-service availability; approval

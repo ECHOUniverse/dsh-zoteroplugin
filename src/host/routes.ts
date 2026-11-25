@@ -3,12 +3,13 @@
  * namespace (implementation spec §3 `routes/`, §8 DSH-route seam).
  *
  * Every handler follows the official custom-route contract demonstrated by
- * `@deepseek-ai/dsh-host-open-in-app`: the official
- * `ctx.connection.requestRejection` fence runs first (authentication +
- * Host/Origin/`sec-fetch-site` trust), then the method gate, then — for
- * bodies — the `application/json` media-type gate, the bounded-body ceiling,
- * and field validation. Only `health` is reachable without the fence, and it
- * carries nothing but the plugin identity (no library data).
+ * `@deepseek-ai/dsh-host-open-in-app`: the route declares its `auth` policy,
+ * the composition's WebServer performs trust + credential admission, and the
+ * handler receives the admitted `peer`. The handler then gates on owner
+ * identity, applies the method gate, and — for bodies — the
+ * `application/json` media-type gate, the bounded-body ceiling, and field
+ * validation. Only `health` is registered `anonymous` (no credential, still
+ * behind the source fence), and it carries nothing but the plugin identity.
  *
  * Handlers only validate parameters, call the `ZoteroSession` facade, and
  * serialize the `shared/protocol.ts` wire types; all Zotero I/O and error
@@ -60,12 +61,13 @@ import {
   type StatusResponse,
   type ViewEvent,
 } from '../shared/protocol.ts'
-import type { ConnectionFace, WebServerFace } from './services.ts'
+import type { WebServerFace } from './services.ts'
 import {
+  admittedOwner,
   mediaTypeOf,
   readJsonObject,
-  rejectUntrusted,
   sendError,
+  sendForbidden,
   sendJson,
   sendMethodNotAllowed,
   sendUnknownError,
@@ -77,8 +79,6 @@ import type { ZoteroSession } from './session.ts'
 
 export interface RouteDeps {
   session: ZoteroSession
-  /** Official connection trust fence; protected routes answer 503 without it. */
-  connection?: ConnectionFace
 }
 
 const ITEM_KEY_SEGMENT = `(${KEY_SOURCE})`
@@ -101,7 +101,13 @@ export function registerRoutes(webServer: WebServerFace, deps: RouteDeps): () =>
   return webServer.register({
     kind: 'prefix',
     path: ROUTE_BASE,
-    handler: async (req, res) => {
+    // `health` is the one minimal-public route (plugin identity only): no
+    // credential, but still behind the composition's Host/Origin source
+    // fence. Every other path requires an admitted Peer — the WebServer
+    // answers 401 (unauthenticated), 403 (untrusted source) or 503 (no
+    // admission authority) before this handler runs.
+    auth: (request) => (request.url.pathname === ROUTES.health ? 'anonymous' : 'required'),
+    handler: async (req, res, peer) => {
       const url = new URL(String(req.url ?? '/'), 'http://dsh.invalid')
       const pathname = url.pathname
       const method = String(req.method ?? 'GET').toUpperCase()
@@ -113,8 +119,8 @@ export function registerRoutes(webServer: WebServerFace, deps: RouteDeps): () =>
           return sendJson(res, 200, { ok: true, plugin: PLUGIN_NAME, version: PLUGIN_VERSION })
         }
 
-        // --------------------------------- protected: official trust fence
-        if (rejectUntrusted(req, res, deps.connection)) return
+        // --------------------------- protected: admitted owner Peer only
+        if (!admittedOwner(peer)) return sendForbidden(res)
 
         // ----------------------------------------------------- reads (GET)
         if (pathname === ROUTES.status) {
