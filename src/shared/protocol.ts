@@ -25,7 +25,7 @@
 export const PLUGIN_NAME = '@hanxu131/dsh-zotero'
 
 /** Plugin version; `tests/protocol.test.ts` keeps this in sync with package.json. */
-export const PLUGIN_VERSION = '0.2.1'
+export const PLUGIN_VERSION = '0.2.2'
 
 /**
  * Route namespace this bundle claims on the DSH webServer. One `prefix`

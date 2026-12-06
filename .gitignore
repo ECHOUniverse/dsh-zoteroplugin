@@ -10,3 +10,7 @@ node_modules/
 
 # Scratch directories (extracted packages, downloads)
 .tmp/
+
+# Local preview screenshots
+preview/
+preview-shots/
