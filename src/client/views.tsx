@@ -27,6 +27,7 @@ import {
 import { addToChat, ask, itemsDraftText, type ChatFace } from './chat-draft.ts'
 import { MAX_QUOTE_CHARS, selectionFromItems } from './context-chip.ts'
 import type { ChipRuntime } from './context-chip-source.ts'
+import { HostFileTypeIcon } from './host.ts'
 import { Icon } from './icons.tsx'
 import type { Translate } from './ui.tsx'
 import { AskBox, Empty, IconButton, errorText, viewErrorText, useDismiss, useDebouncedQuery, useViewData, type Notify } from './ui.tsx'
@@ -54,6 +55,12 @@ import type {
 function itemTypeLabel(t: Translate, type: string): string {
   const label = t(`itemType.${type}`)
   return label.startsWith('itemType.') ? type : label
+}
+
+/** Localized field label (falls back to the raw Zotero field key). */
+function fieldLabel(t: Translate, field: string): string {
+  const label = t(`detail.field.${field}`)
+  return label.startsWith('detail.field.') ? field : label
 }
 
 /** Chat face + session availability, extracted defensively at the entry. */
@@ -131,14 +138,19 @@ export function SetupView({ t, chat, conn, showDetail = true, onBack }: SetupVie
         </span>
         <div className="dshZotGrow">
           <div className="dshZotSetupTitle">{title}</div>
-          <div className="dshZotBarTitle">
-            <span className={`dshZotLamp ${lamp}`} aria-hidden="true" /> {t('setup.statusLabel')}
-            {data !== undefined && data.zoteroVersion !== undefined ? ` · Zotero ${data.zoteroVersion}` : ''}
-            {install !== undefined && install.state === 'found' && install.version !== undefined ? ` · ${t('setup.installedHint', { version: install.version })}` : ''}
-            {refreshing ? ` · ${t('common.loading')}` : ''}
-          </div>
         </div>
         <IconButton icon="refresh" label={t('setup.checkAgain')} onClick={conn.reload} disabled={refreshing} />
+      </div>
+      {/* The status line sits outside the head so it shares the left edge of
+          the panel body instead of following the icon's indent. */}
+      <div className="dshZotSetupStatus">
+        <span className={`dshZotLamp ${lamp}`} aria-hidden="true" />
+        <span>
+          {t('setup.statusLabel')}
+          {data !== undefined && data.zoteroVersion !== undefined ? ` · Zotero ${data.zoteroVersion}` : ''}
+          {install !== undefined && install.state === 'found' && install.version !== undefined ? ` · ${t('setup.installedHint', { version: install.version })}` : ''}
+          {refreshing ? ` · ${t('common.loading')}` : ''}
+        </span>
       </div>
 
       {conn.error !== undefined ? (
@@ -175,7 +187,7 @@ export function SetupView({ t, chat, conn, showDetail = true, onBack }: SetupVie
               <p className="dshZotSetupLead">{t('setup.notRunningBody')}</p>
               <div className="dshZotActions">
                 <button type="button" className="dshZotBtn dshZotPrimary" disabled={conn.opening} onClick={conn.openZotero}>
-                  <Icon name="power" size={13} />
+                  <Icon name="power" size={14} />
                   {conn.opening ? t('setup.opening') : t('setup.openZotero')}
                 </button>
               </div>
@@ -212,7 +224,7 @@ export function SetupView({ t, chat, conn, showDetail = true, onBack }: SetupVie
       )}
       {/* ADR 0004 degraded path: without the chip source the full text is still
           inserted, so the card explains what is missing instead of hiding it. */}
-      {chat.chip === null && <p className="dshZotSetupMeta dshZotSmall">{t('setup.chipUnavailable')}</p>}
+      {chat.chip === null && <p className="dshZotSetupMeta">{t('setup.chipUnavailable')}</p>}
     </div>
   )
 }
@@ -235,6 +247,9 @@ function ItemRow(props: {
 }): JSX.Element {
   const { t, item } = props
   const meta = [item.creatorSummary, item.year, item.venue].filter(Boolean).join(' · ')
+  // The host may or may not ship a file-type icon: resolve it once and fall
+  // back to our own glyph when the host has none.
+  const pdfIcon = HostFileTypeIcon({ path: 'paper.pdf', size: 16 })
   return (
     <li className={`dshZotRow${props.selected ? ' selected' : ''}`} data-key={item.key}>
       <button
@@ -260,18 +275,24 @@ function ItemRow(props: {
       </button>
       {item.pdf !== null && (
         <button type="button" className="dshZotPdfChip" title={t('reader.title')} aria-label={`${t('reader.title')}: ${item.title}`} onClick={props.onOpenPdf}>
-          <Icon name="file" size={10} />
-          PDF
+          {/* Host file-type glyph when the host ships one, our own otherwise. */}
+          {pdfIcon ?? <Icon name="file" size={16} />}
         </button>
       )}
     </li>
   )
 }
 
-/** Multi-select list with the Add to chat / Ask / Clear bottom bar. */
-function ItemListView(props: Omit<ViewProps, 'conn'> & { library: LibraryId; list: ItemSummaryWire[] }): JSX.Element {
+/**
+ * Multi-select list with the Add to chat / Ask / Clear bottom bar.
+ *
+ * `footer` is rendered between the list and the selection bar (the library
+ * view puts its "load more" row there). `initialSelection` seeds the
+ * selection, so a caller can restore a preselected set.
+ */
+function ItemListView(props: Omit<ViewProps, 'conn'> & { library: LibraryId; list: ItemSummaryWire[]; footer?: ReactNode; initialSelection?: readonly string[] }): JSX.Element {
   const { store, t, notify, chat, library, list } = props
-  const [selected, setSelected] = useState<string[]>([])
+  const [selected, setSelected] = useState<string[]>([...(props.initialSelection ?? [])])
   const [asking, setAsking] = useState(false)
   const anchor = useRef<number | null>(null)
   const byKey = useMemo(() => new Map(list.map((item) => [item.key, item])), [list])
@@ -348,6 +369,7 @@ function ItemListView(props: Omit<ViewProps, 'conn'> & { library: LibraryId; lis
           />
         ))}
       </ul>
+      {props.footer}
       {chosen.length > 0 && (
         <div className="dshZotSelectionBar">
           {asking ? (
@@ -381,11 +403,11 @@ function ItemListView(props: Omit<ViewProps, 'conn'> & { library: LibraryId; lis
               <span className="dshZotCount">{t('chat.selected', { n: chosen.length })}</span>
               <span className="dshZotGrow" />
               <button type="button" className="dshZotBtn dshZotGhost" disabled={disabled || writing} title={chat.face === null ? t('chat.unavailable') : undefined} onClick={writeDraft}>
-                <Icon name="plus" size={13} />
+                <Icon name="plus" size={14} />
                 {t('chat.addToChat')}
               </button>
               <button type="button" className="dshZotBtn dshZotPrimary" disabled={disabled} title={chat.face === null ? t('chat.unavailable') : undefined} onClick={() => setAsking(true)}>
-                <Icon name="message" size={13} />
+                <Icon name="message" size={14} />
                 {t('chat.ask')}
               </button>
               <IconButton icon="x" label={t('chat.clearSelection')} onClick={() => setSelected([])} />
@@ -397,20 +419,55 @@ function ItemListView(props: Omit<ViewProps, 'conn'> & { library: LibraryId; lis
   )
 }
 
+/**
+ * Skeleton list shown while the first page of a list view is loading: five
+ * placeholder rows (checkbox square + two bars) plus a visually hidden
+ * loading label for assistive technology.
+ */
+function librarySkeleton(t: Translate): JSX.Element {
+  const widths: readonly (readonly [number, number])[] = [
+    [72, 46],
+    [58, 38],
+    [80, 52],
+    [64, 40],
+    [70, 44],
+  ]
+  return (
+    <>
+      <ul className="dshZotList" aria-busy="true">
+        {widths.map(([title, meta], index) => (
+          <li key={index} className="dshZotRow dshZotSkeletonRow" aria-hidden="true">
+            <span className="dshZotCheck" />
+            <span className="dshZotRowMain">
+              <span className="dshZotSkeletonBar" style={{ width: `${title}%` }} />
+              <span className="dshZotSkeletonBar" style={{ width: `${meta}%` }} />
+            </span>
+          </li>
+        ))}
+      </ul>
+      <span className="dshZotSrOnly">{t('common.loading')}</span>
+    </>
+  )
+}
+
 /** Loading / empty / error(+retry) wrapper for data views. */
-function DataGate(props: { t: Translate; loading: boolean; error?: { code: string; message: string }; hasData: boolean; empty: ReactNode; onRetry: () => void; children: ReactNode }): JSX.Element {
+function DataGate(props: { t: Translate; loading: boolean; error?: { code: string; message: string }; hasData: boolean; empty: ReactNode; onRetry: () => void; loadingNode?: ReactNode; children: ReactNode }): JSX.Element {
   const { t, loading, error, hasData, empty, onRetry } = props
   if (error !== undefined && !hasData) {
+    const friendly = viewErrorText(t, error)
     return (
       <Empty>
-        <p className="dshZotErrorBox">{viewErrorText(t, error)}</p>
-        <button type="button" className="dshZotBtn" onClick={onRetry}>
+        <p className="dshZotErrorBox">{friendly}</p>
+        {error.message !== '' && error.message !== friendly && <p className="dshZotErrorDetail">{error.message}</p>}
+        <button type="button" className="dshZotBtn dshZotRetry" onClick={onRetry}>
           {t('common.retry')}
         </button>
       </Empty>
     )
   }
-  if (loading && !hasData) return <Empty>{t('common.loading')}</Empty>
+  // A caller may draw its own loading shape (the list views draw a
+  // skeleton); without one the plain centered label is kept.
+  if (loading && !hasData) return <>{props.loadingNode ?? <Empty>{t('common.loading')}</Empty>}</>
   if (!hasData) return <Empty>{empty}</Empty>
   return <>{props.children}</>
 }
@@ -421,16 +478,60 @@ function DataGate(props: { t: Translate; loading: boolean; error?: { code: strin
 
 const SORTS: readonly SortField[] = ['dateModified', 'dateAdded', 'title', 'creator', 'date']
 
+/**
+ * Keyboard behaviour of the inline menus (scope + sort): the current pick
+ * takes focus when the menu opens, Arrow keys walk the visible picks,
+ * Home/End jump to the ends, Escape closes the menu and hands focus back to
+ * the trigger button.
+ */
+function useMenuKeyboard(
+  ref: React.RefObject<HTMLElement | null>,
+  onClose: () => void,
+  triggerRef: React.RefObject<HTMLElement | null>,
+): { onKeyDown: (event: React.KeyboardEvent<HTMLElement>) => void } {
+  useEffect(() => {
+    const node = ref.current
+    if (node === null) return
+    const current = node.querySelector<HTMLElement>('.dshZotMenuRow.current .dshZotMenuPick')
+    const picks = node.querySelectorAll<HTMLElement>('.dshZotMenuPick')
+    ;(current ?? picks[0])?.focus()
+  }, [ref])
+
+  const onKeyDown = (event: React.KeyboardEvent<HTMLElement>): void => {
+    if (event.key === 'Escape') {
+      // Stop the document-level dismiss helper from closing the menu twice.
+      event.stopPropagation()
+      triggerRef.current?.focus()
+      onClose()
+      return
+    }
+    const picks = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('.dshZotMenuPick'))
+    if (picks.length === 0) return
+    const index = picks.indexOf(document.activeElement as HTMLElement)
+    let next = -1
+    if (event.key === 'ArrowDown') next = index < 0 ? 0 : Math.min(index + 1, picks.length - 1)
+    else if (event.key === 'ArrowUp') next = index < 0 ? picks.length - 1 : Math.max(index - 1, 0)
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = picks.length - 1
+    else return
+    event.preventDefault()
+    picks[next]?.focus()
+  }
+
+  return { onKeyDown }
+}
+
 function ScopeMenu(props: {
   library: LibraryId
   libraries: LibrariesResponse | undefined
   doc: CollectionsResponse | undefined
   route: Extract<Route, { view: 'library' }>
   t: Translate
+  triggerRef: React.RefObject<HTMLElement | null>
   onPick: (route: Route) => void
   onClose: () => void
 }): JSX.Element {
-  const { t, route, doc, libraries, onPick, onClose } = props
+  const { t, route, doc, libraries, onPick, onClose, triggerRef } = props
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState<Set<string>>(() => {
     const expanded = new Set<string>()
@@ -442,15 +543,16 @@ function ScopeMenu(props: {
     }
     return expanded
   })
-  useDismiss(ref, onClose)
+  useDismiss(ref, onClose, triggerRef)
+  const { onKeyDown } = useMenuKeyboard(ref, onClose, triggerRef)
 
   const children = (parent: string | null) => doc?.collections.filter((node) => node.parent === parent) ?? []
   const row = (node: CollectionsResponse['collections'][number], depth: number): ReactNode => {
     const kids = children(node.key)
     const expanded = open.has(node.key)
     return (
-      <div key={node.key}>
-        <div className={`dshZotMenuRow${route.collection === node.key ? ' current' : ''}`} style={{ paddingLeft: 8 + depth * 14 }}>
+      <div key={node.key} role="none">
+        <div role="none" className={`dshZotMenuRow${route.collection === node.key ? ' current' : ''}`} style={{ paddingLeft: 8 + depth * 14 }}>
           {kids.length > 0 ? (
             <button
               type="button"
@@ -471,9 +573,15 @@ function ScopeMenu(props: {
           ) : (
             <span className="dshZotTwisty" />
           )}
-          <button type="button" className="dshZotMenuPick" onClick={() => onPick({ ...libraryRoute(route.library), collection: node.key, draft: route.draft })}>
+          <button
+            type="button"
+            role="menuitem"
+            aria-current={route.collection === node.key ? 'true' : undefined}
+            className="dshZotMenuPick"
+            onClick={() => onPick({ ...libraryRoute(route.library), collection: node.key, draft: route.draft })}
+          >
             <Icon name="folder" size={14} />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{node.name}</span>
+            <span className="dshZotMenuName">{node.name}</span>
             <span className="dshZotMenuCount dshZotCount">{node.numItems > 0 ? node.numItems : ''}</span>
           </button>
         </div>
@@ -483,30 +591,40 @@ function ScopeMenu(props: {
   }
 
   return (
-    <div className="dshZotMenu" ref={ref} role="menu" aria-label={t('library.scopePick')}>
+    <div className="dshZotMenu" ref={ref} role="menu" aria-label={t('library.scopePick')} onKeyDown={onKeyDown}>
       {libraries !== undefined && libraries.libraries.length > 1 && (
         <>
           <div className="dshZotMenuLabel">{t('library.libraries')}</div>
           {libraries.libraries.map((entry) => (
             <div
               key={entry.id}
-              className={`dshZotMenuRow${entry.id === route.library && route.collection === undefined && route.search === undefined ? ' current' : ''}`}
+              role="none"
+              className={`dshZotMenuRow${entry.id === route.library && (route.collection !== undefined || route.search !== undefined) ? ' current' : ''}`}
             >
               <span className="dshZotTwisty" />
-              <button type="button" className="dshZotMenuPick" onClick={() => onPick(libraryRoute(entry.id))}>
+              <button
+                type="button"
+                role="menuitem"
+                className="dshZotMenuPick"
+                onClick={() => onPick(libraryRoute(entry.id))}
+              >
                 <Icon name="library" size={14} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {entry.type === 'user' ? t('library.myLibrary') : entry.name}
-                </span>
+                <span className="dshZotMenuName">{entry.type === 'user' ? t('library.myLibrary') : entry.name}</span>
               </button>
             </div>
           ))}
           <div className="dshZotMenuSep" />
         </>
       )}
-      <div className={`dshZotMenuRow${route.collection === undefined && route.search === undefined ? ' current' : ''}`}>
+      <div role="none" className={`dshZotMenuRow${route.collection === undefined && route.search === undefined ? ' current' : ''}`}>
         <span className="dshZotTwisty" />
-        <button type="button" className="dshZotMenuPick" onClick={() => onPick(libraryRoute(route.library))}>
+        <button
+          type="button"
+          role="menuitem"
+          aria-current={route.collection === undefined && route.search === undefined ? 'true' : undefined}
+          className="dshZotMenuPick"
+          onClick={() => onPick(libraryRoute(route.library))}
+        >
           <Icon name="library" size={14} />
           {t('library.allItems')}
         </button>
@@ -517,11 +635,17 @@ function ScopeMenu(props: {
         <>
           <div className="dshZotMenuLabel">{t('library.savedSearches')}</div>
           {doc.searches.map((search) => (
-            <div key={search.key} className={`dshZotMenuRow${route.search === search.key ? ' current' : ''}`}>
+            <div key={search.key} role="none" className={`dshZotMenuRow${route.search === search.key ? ' current' : ''}`}>
               <span className="dshZotTwisty" />
-              <button type="button" className="dshZotMenuPick" onClick={() => onPick({ ...libraryRoute(route.library), search: search.key, draft: route.draft })}>
+              <button
+                type="button"
+                role="menuitem"
+                aria-current={route.search === search.key ? 'true' : undefined}
+                className="dshZotMenuPick"
+                onClick={() => onPick({ ...libraryRoute(route.library), search: search.key, draft: route.draft })}
+              >
                 <Icon name="savedSearch" size={14} />
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{search.name}</span>
+                <span className="dshZotMenuName">{search.name}</span>
               </button>
             </div>
           ))}
@@ -531,33 +655,43 @@ function ScopeMenu(props: {
   )
 }
 
-function SortMenu(props: { route: Extract<Route, { view: 'library' }>; t: Translate; onPick: (patch: { sort?: SortField; direction?: SortDirection }) => void; onClose: () => void }): JSX.Element {
-  const { t, route, onPick, onClose } = props
+/** Sort menu (exported for the view tests; the tab renders it inline). */
+export function SortMenu(props: { route: Extract<Route, { view: 'library' }>; t: Translate; triggerRef: React.RefObject<HTMLElement | null>; onPick: (patch: { sort?: SortField; direction?: SortDirection }) => void; onClose: () => void }): JSX.Element {
+  const { t, route, onPick, onClose, triggerRef } = props
   const ref = useRef<HTMLDivElement>(null)
-  useDismiss(ref, onClose)
+  useDismiss(ref, onClose, triggerRef)
+  const { onKeyDown } = useMenuKeyboard(ref, onClose, triggerRef)
   return (
-    <div className="dshZotMenu right" ref={ref} role="menu" aria-label={t('library.sort')}>
+    <div className="dshZotMenu right" ref={ref} role="menu" aria-label={t('library.sort')} onKeyDown={onKeyDown}>
       {SORTS.map((sort) => (
-        <div key={sort} className={`dshZotMenuRow${route.sort === sort ? ' current' : ''}`}>
-          <button type="button" role="menuitemradio" aria-checked={route.sort === sort} className="dshZotMenuPick" onClick={() => onPick({ sort })}>
-            <span style={{ width: 14, display: 'inline-flex' }}>{route.sort === sort && <Icon name="check" size={13} />}</span>
+        <div key={sort} role="none" className={`dshZotMenuRow${route.sort === sort ? ' current' : ''}`}>
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={route.sort === sort}
+            aria-current={route.sort === sort ? 'true' : undefined}
+            className="dshZotMenuPick"
+            onClick={() => onPick({ sort })}
+          >
+            <span className="dshZotMenuCheck" aria-hidden="true">{route.sort === sort && <Icon name="check" size={13} />}</span>
             {t(`library.sort.${sort}`)}
           </button>
         </div>
       ))}
       <div className="dshZotMenuSep" />
-      <div className="dshZotMenuRow">
+      <div className="dshZotMenuRow" role="none">
         <button
           type="button"
           role="menuitemradio"
           aria-checked={route.direction === 'desc'}
+          aria-current={route.direction === 'desc' ? 'true' : undefined}
           className="dshZotMenuPick"
           onClick={() => onPick({ direction: route.direction === 'desc' ? 'asc' : 'desc' })}
         >
-          <span style={{ width: 14, display: 'inline-flex' }} aria-hidden="true">
-            {route.direction === 'desc' ? '↓' : '↑'}
+          <span className="dshZotMenuCheck" aria-hidden="true">
+            <Icon name={route.direction === 'desc' ? 'arrowDown' : 'arrowUp'} size={13} />
           </span>
-          {route.direction === 'desc' ? 'desc' : 'asc'}
+          {t(route.direction === 'desc' ? 'library.direction.desc' : 'library.direction.asc')}
         </button>
       </div>
     </div>
@@ -569,11 +703,15 @@ function SortMenu(props: { route: Extract<Route, { view: 'library' }>; t: Transl
 // ---------------------------------------------------------------------------
 
 /** Library list + scope + search + sort + pagination. */
-export function LibraryView(props: ViewProps & { route: Extract<Route, { view: 'library' }> }): JSX.Element {
+export function LibraryView(props: ViewProps & { route: Extract<Route, { view: 'library' }>; initialSelection?: readonly string[] }): JSX.Element {
   const { store, t, notify } = props
   const route = props.route
   const [text, setText] = useState(route.q ?? route.draft)
   const [menu, setMenu] = useState<null | 'scope' | 'sort'>(null)
+  // The menu triggers keep the focus while a menu is open, so Escape (and
+  // picking an item) can hand it back.
+  const scopeBtnRef = useRef<HTMLButtonElement>(null)
+  const sortBtnRef = useRef<HTMLButtonElement>(null)
 
   // Re-sync the editor when the scope or the committed query changes
   // (library switch, collection pick, external navigation).
@@ -613,7 +751,11 @@ export function LibraryView(props: ViewProps & { route: Extract<Route, { view: '
   })()
 
   const update = (next: Route): void => {
+    const open = menu
     setMenu(null)
+    // The menu is gone; the trigger keeps the keyboard where the user was.
+    if (open === 'scope') scopeBtnRef.current?.focus()
+    else if (open === 'sort') sortBtnRef.current?.focus()
     store.dispatch({ type: 'replace', route: next })
   }
 
@@ -627,14 +769,15 @@ export function LibraryView(props: ViewProps & { route: Extract<Route, { view: '
         <div className="dshZotMenuAnchor">
           <button
             type="button"
+            ref={scopeBtnRef}
             className="dshZotBtn dshZotGhost dshZotScopeBtn"
             aria-haspopup="menu"
             aria-expanded={menu === 'scope'}
             onClick={() => setMenu(menu === 'scope' ? null : 'scope')}
           >
-            <Icon name={route.collection !== undefined ? 'folder' : route.search !== undefined ? 'savedSearch' : 'library'} size={14} />
+            <Icon name="library" size={14} />
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{scopeName}</span>
-            <Icon name="chevronDown" size={13} />
+            <Icon name="chevronDown" size={14} />
           </button>
           {menu === 'scope' && (
             <ScopeMenu
@@ -643,6 +786,7 @@ export function LibraryView(props: ViewProps & { route: Extract<Route, { view: '
               doc={collections.data}
               route={route}
               t={t}
+              triggerRef={scopeBtnRef}
               onPick={update}
               onClose={() => setMenu(null)}
             />
@@ -652,27 +796,41 @@ export function LibraryView(props: ViewProps & { route: Extract<Route, { view: '
         {data !== undefined && <span className="dshZotCount">{t('library.items', { n: data.total })}</span>}
         <ConnectionPill conn={props.conn} t={t} />
         <div className="dshZotMenuAnchor">
-          <IconButton icon="sort" label={t('library.sort')} active={menu === 'sort'} onClick={() => setMenu(menu === 'sort' ? null : 'sort')} />
-          {menu === 'sort' && <SortMenu route={route} t={t} onPick={(patch) => setQuery(patch)} onClose={() => setMenu(null)} />}
+          <button
+            type="button"
+            ref={sortBtnRef}
+            className="dshZotBtn dshZotGhost dshZotIconOnly"
+            aria-label={t('library.sort')}
+            title={t('library.sort')}
+            aria-haspopup="menu"
+            aria-expanded={menu === 'sort'}
+            onClick={() => setMenu(menu === 'sort' ? null : 'sort')}
+          >
+            <Icon name="sort" size={16} />
+          </button>
+          {menu === 'sort' && <SortMenu route={route} t={t} triggerRef={sortBtnRef} onPick={(patch) => setQuery(patch)} onClose={() => setMenu(null)} />}
         </div>
       </header>
       <ConnectionStrip conn={props.conn} t={t} />
 
       <div className="dshZotSearch">
-        <Icon name="search" size={15} />
-        <input
-          type="search"
-          value={text}
-          placeholder={everything ? t('library.everythingPlaceholder') : t('library.searchPlaceholder')}
-          aria-label={t('library.search')}
-          onChange={(event) => {
-            setText(event.target.value)
-            store.dispatch({ type: 'queryDraft', text: event.target.value })
-          }}
-        />
-        <label className="dshZotToggle" title={t('library.searchEverything')}>
+        <div className="dshZotField">
+          <Icon name="search" size={14} />
+          <input
+            type="search"
+            value={text}
+            placeholder={everything ? t('library.everythingPlaceholder') : t('library.searchPlaceholder')}
+            aria-label={t('library.search')}
+            onChange={(event) => {
+              setText(event.target.value)
+              store.dispatch({ type: 'queryDraft', text: event.target.value })
+            }}
+          />
+        </div>
+        <label className={`dshZotToggle${everything ? ' checked' : ''}`} title={t('library.searchEverything')}>
           <input
             type="checkbox"
+            className="dshZotCheck"
             checked={everything}
             onChange={(event) => setQuery({ mode: (event.target.checked ? 'everything' : 'titleCreatorYear') as SearchMode })}
           />
@@ -687,21 +845,34 @@ export function LibraryView(props: ViewProps & { route: Extract<Route, { view: '
           error={list.error}
           hasData={data !== undefined && data.items.length > 0}
           empty={route.q !== undefined ? t('library.noResults') : t('library.noItems')}
+          loadingNode={list.loading ? librarySkeleton(t) : undefined}
           onRetry={list.reload}
         >
-          <ItemListView store={store} t={t} notify={notify} chat={props.chat} library={route.library} list={data?.items ?? []} />
-          {data !== undefined && data.total > data.items.length && limit < PANEL_MAX && (
-            <div className="dshZotMore">
-              <button type="button" className="dshZotBtn" onClick={() => store.dispatch({ type: 'loadMore' })}>
-                {t('library.loadMore')}
-              </button>
-            </div>
-          )}
-          {data !== undefined && data.total > data.items.length && limit >= PANEL_MAX && (
-            <div className="dshZotMore">
-              <span className="dshZotCount">{t('library.loadedMax')}</span>
-            </div>
-          )}
+          <ItemListView
+            store={store}
+            t={t}
+            notify={notify}
+            chat={props.chat}
+            library={route.library}
+            list={data?.items ?? []}
+            initialSelection={props.initialSelection}
+            footer={
+              <>
+                {data !== undefined && data.total > data.items.length && limit < PANEL_MAX && (
+                  <div className="dshZotMore">
+                    <button type="button" className="dshZotBtn dshZotGhost" onClick={() => store.dispatch({ type: 'loadMore' })}>
+                      {t('library.loadMore')}
+                    </button>
+                  </div>
+                )}
+                {data !== undefined && data.total > data.items.length && limit >= PANEL_MAX && (
+                  <div className="dshZotMore">
+                    <span className="dshZotCount">{t('library.loadedMax')}</span>
+                  </div>
+                )}
+              </>
+            }
+          />
         </DataGate>
       </div>
     </div>
@@ -732,7 +903,15 @@ export function AgentItemsView(props: ViewProps & { route: Extract<Route, { view
       </header>
       <ConnectionStrip conn={props.conn} t={t} />
       <div className="dshZotScroll">
-        <DataGate t={t} loading={list.loading} error={list.error} hasData={list.data !== undefined} empty={t('library.noItems')} onRetry={list.reload}>
+        <DataGate
+          t={t}
+          loading={list.loading}
+          error={list.error}
+          hasData={list.data !== undefined}
+          empty={t('library.noItems')}
+          loadingNode={list.loading ? librarySkeleton(t) : undefined}
+          onRetry={list.reload}
+        >
           <ItemListView store={store} t={t} notify={props.notify} chat={props.chat} library={route.library} list={list.data?.items ?? []} />
         </DataGate>
       </div>
@@ -783,16 +962,25 @@ function SafeNote(props: { html: string }): JSX.Element {
   return <div className="dshZotNoteBody" dangerouslySetInnerHTML={{ __html: clean }} />
 }
 
-function NoteBlock(props: { html: string }): JSX.Element {
+function NoteBlock(props: { html: string; t: Translate }): JSX.Element {
   const [open, setOpen] = useState(false)
   return (
     <div className={`dshZotNote${open ? '' : ' clamped'}`}>
       <SafeNote html={props.html} />
       <button type="button" className="dshZotLink" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? '−' : '+'}
+        {open ? props.t('detail.showLess') : props.t('detail.showMore')}
       </button>
     </div>
   )
+}
+
+/**
+ * Attachment type glyph: the host draws the file-type icon when the
+ * attachment carries a file name, the plugin's own file icon otherwise.
+ */
+function AttachmentIcon(props: { filename?: string }): JSX.Element {
+  const host = props.filename !== undefined ? HostFileTypeIcon({ path: props.filename, size: 16 }) : null
+  return host ?? <Icon name="file" size={16} />
 }
 
 function Section(props: { label: string; children: ReactNode }): JSX.Element {
@@ -1046,7 +1234,7 @@ export function ItemDetailView(props: ViewProps & { route: Extract<Route, { view
             <Section label={`${t('detail.notes')} (${item.notes.length})`}>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {item.notes.map((note) => (
-                  <NoteBlock key={note.key} html={note.html} />
+                  <NoteBlock key={note.key} html={note.html} t={t} />
                 ))}
               </div>
             </Section>
@@ -1056,8 +1244,8 @@ export function ItemDetailView(props: ViewProps & { route: Extract<Route, { view
             <Section label={t('detail.info')}>
               <dl className="dshZotFields">
                 {fields.map(([field, value]) => (
-                  <div key={field} className="dshZotFieldRow">
-                    <dt>{field}</dt>
+                  <div key={field} className="dshZotFieldRow" data-field={field}>
+                    <dt>{fieldLabel(t, field)}</dt>
                     <dd>{value}</dd>
                   </div>
                 ))}
@@ -1109,7 +1297,7 @@ export function ItemDetailView(props: ViewProps & { route: Extract<Route, { view
                       disabled={!attachment.isPdf}
                       onClick={() => attachment.isPdf && openPdf(attachment.key)}
                     >
-                      <Icon name="file" size={14} />
+                      <AttachmentIcon filename={attachment.filename} />
                       <span className="dshZotAttachmentTitle">{attachment.title}</span>
                       <span className="dshZotAttachmentKind">{attachment.isPdf ? 'PDF' : attachment.contentType || attachment.linkMode}</span>
                     </button>
@@ -1119,14 +1307,16 @@ export function ItemDetailView(props: ViewProps & { route: Extract<Route, { view
             </Section>
           )}
 
-          <div className="dshZotActions">
-            <button type="button" className="dshZotBtn" disabled={exporting} onClick={() => void doExport('bib')}>
-              {t('detail.exportBib')}
-            </button>
-            <button type="button" className="dshZotBtn" disabled={exporting} onClick={() => void doExport('ris')}>
-              {t('detail.exportRis')}
-            </button>
-          </div>
+          <Section label={t('detail.export')}>
+            <div className="dshZotActions">
+              <button type="button" className="dshZotBtn" disabled={exporting} onClick={() => void doExport('bib')}>
+                {t('detail.exportBib')}
+              </button>
+              <button type="button" className="dshZotBtn" disabled={exporting} onClick={() => void doExport('ris')}>
+                {t('detail.exportRis')}
+              </button>
+            </div>
+          </Section>
         </div>
       </div>
     </div>

@@ -601,12 +601,13 @@ export function Reader(props: {
         <IconButton icon="minus" label={t('reader.zoomOut')} disabled={pdf === null} onClick={() => setZoomKeeping(Math.max(MIN_ZOOM, Math.round((scale / 1.2) * 100) / 100))} />
         <button
           type="button"
-          className={`dshZotBtn dshZotGhost dshZotSmall dshZotZoom${zoom === 'fit' ? ' dshZotActive' : ''}`}
+          className={`dshZotBtn dshZotGhost dshZotZoom${zoom === 'fit' ? ' dshZotActive' : ''}`}
           title={t('reader.fitWidth')}
           disabled={pdf === null}
           onClick={() => setZoomKeeping('fit')}
         >
           {Math.round(scale * 100)}%
+          <Icon name="chevronDown" size={12} />
         </button>
         <IconButton icon="plus" label={t('reader.zoomIn')} disabled={pdf === null} onClick={() => setZoomKeeping(Math.min(MAX_ZOOM, Math.round(scale * 1.2 * 100) / 100))} />
         <IconButton icon="library" label={t('reader.showInZotero')} disabled={revealing} onClick={showInZoteroNow} />

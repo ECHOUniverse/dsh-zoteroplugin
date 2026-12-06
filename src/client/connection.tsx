@@ -168,11 +168,11 @@ export function ConnectionStrip(props: { conn: ConnectionInfo; t: Translate }): 
         <span className="dshZotStripText">{t(reason.key, reason.params)}</span>
         <span className="dshZotStripActions">
           {canOpenZotero(conn.data?.state) && (
-            <button type="button" className="dshZotStripBtn" disabled={conn.opening} onClick={conn.openZotero}>
+            <button type="button" className="dshZotBtn dshZotGhost dshZotStripBtn" disabled={conn.opening} onClick={conn.openZotero}>
               {conn.opening ? t('setup.opening') : t('status.openZotero')}
             </button>
           )}
-          <button type="button" className="dshZotStripBtn" onClick={conn.reload}>
+          <button type="button" className="dshZotBtn dshZotGhost dshZotStripBtn" onClick={conn.reload}>
             {t('status.retry')}
           </button>
         </span>

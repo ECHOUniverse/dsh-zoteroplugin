@@ -254,25 +254,26 @@ export const CONTEXT_CARD_CSS = String.raw`
 .dshZotCtxCard {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   max-width: 100%;
-  padding: 1px 8px 1px 5px;
+  padding: 0 6px;
   vertical-align: baseline;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.14));
-  border-radius: var(--dsw-radius-sm, 6px);
-  background: color-mix(in srgb, currentColor 5%, transparent);
-  color: inherit;
+  border: 0;
+  border-radius: var(--dsw-radius-xs, 4px);
+  background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 10%, transparent);
+  color: var(--dsw-alias-state-business-primary);
   font: inherit;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   cursor: default;
 }
-.dshZotCtxCard:hover { background: color-mix(in srgb, currentColor 9%, transparent); }
-.dshZotCtxCard:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
-.dshZotCtxGlyph { flex: none; width: 12px; height: 12px; color: inherit; opacity: 0.75; }
+@media (hover: hover) {
+  .dshZotCtxCard:hover { background: color-mix(in srgb, var(--dsw-alias-state-business-primary) 16%, transparent); }
+}
+.dshZotCtxGlyph { flex: none; width: 12px; height: 12px; color: inherit; }
 .dshZotCtxTitle { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dshZotCtxRaw { color: inherit; overflow-wrap: anywhere; white-space: pre-wrap; }
 .dshZotCtxFloat {
@@ -280,24 +281,26 @@ export const CONTEXT_CARD_CSS = String.raw`
   z-index: 60;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   width: max-content;
   max-width: min(340px, calc(100vw - 16px));
-  padding: 7px 10px;
-  border: 1px solid var(--dsw-alias-border-l2, rgba(0,0,0,0.14));
-  border-radius: var(--dsw-radius-md, 10px);
-  background: var(--dsw-alias-bg-raised, var(--dsw-alias-bg-layer-2, #fff));
-  color: var(--dsw-alias-label-primary, inherit);
-  box-shadow: 0 6px 18px rgba(0,0,0,0.18);
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--dsw-radius-lg, 16px);
+  background: var(--dsw-specific-menu);
+  backdrop-filter: var(--dsw-menu-backdrop-filter);
+  --dsw-elevation-stroke-color: var(--dsw-alias-border-l1);
+  box-shadow: var(--dsw-elevation-prominent);
+  color: var(--dsw-alias-label-primary);
   font: inherit;
   font-size: 12px;
-  line-height: 16px;
+  line-height: 18px;
   pointer-events: none;
 }
-.dshZotCtxFloatHead { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.dshZotCtxFloatList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.dshZotCtxFloatRow { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.dshZotCtxFloatMore { font-size: 11px; color: var(--dsw-alias-label-secondary, inherit); white-space: nowrap; }
+.dshZotCtxFloatHead { font-weight: 500; color: var(--dsw-alias-label-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dshZotCtxFloatList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.dshZotCtxFloatRow { max-width: 320px; color: var(--dsw-alias-label-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dshZotCtxFloatMore { font-size: 12px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 `
 
 // ---------------------------------------------------------------------------

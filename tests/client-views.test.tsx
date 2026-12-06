@@ -8,7 +8,7 @@ import React from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { ConnectionInfo } from '../src/client/connection.tsx'
 import { connectionTone } from '../src/client/status.ts'
-import { ItemDetailView, LibraryView, SetupView } from '../src/client/views.tsx'
+import { ItemDetailView, LibraryView, SetupView, SortMenu } from '../src/client/views.tsx'
 import { ZoteroStore, initialState, libraryRoute, viewKeyFor, type ClientState } from '../src/client/store.ts'
 import { zh } from '../src/client/i18n.ts'
 import type { ItemDetailWire, ItemSummaryWire, StatusResponse } from '../src/shared/protocol.ts'
@@ -177,7 +177,21 @@ describe('LibraryView', () => {
     expect(renderToStaticMarkup(React.createElement(LibraryView, { store: emptyStore, t, notify, chat, conn: readyConn, route }))).toContain('此范围内没有条目')
   })
 
-  it('shows error plus Retry on a failed list', () => {
+  it('orders the list, the load-more row and the multi-select bar top to bottom', () => {
+    // The selection bar is sticky at the bottom, so it must come after the
+    // "load more" row in the DOM, not before it.
+    const html = renderToStaticMarkup(
+      React.createElement(LibraryView, { store: store(), t, notify, chat, conn: readyConn, route, initialSelection: ['ABCD2345'] }),
+    )
+    const list = html.indexOf('dshZotList')
+    const more = html.indexOf('dshZotMore')
+    const bar = html.indexOf('dshZotSelectionBar')
+    expect(list).toBeGreaterThanOrEqual(0)
+    expect(more).toBeGreaterThan(list)
+    expect(bar).toBeGreaterThan(more)
+  })
+
+  it('shows error, the raw reason and Retry on a failed list', () => {
     const base = initialState()
     const state: ClientState = {
       ...base,
@@ -189,6 +203,23 @@ describe('LibraryView', () => {
     const html = renderToStaticMarkup(React.createElement(LibraryView, { store: new ZoteroStore(state), t, notify, chat, conn: readyConn, route }))
     expect(html).toContain('Zotero 未运行')
     expect(html).toContain('重试')
+    // The original failure reason is kept next to the friendly text.
+    expect(html).toContain('dshZotErrorDetail')
+    expect(html).toContain('ECONNREFUSED')
+    expect(html).toContain('dshZotRetry')
+  })
+})
+
+
+describe('Sort menu', () => {
+  it('names the sort direction in the UI language instead of raw asc/desc', () => {
+    // The library route defaults to the descending order.
+    const html = renderToStaticMarkup(
+      React.createElement(SortMenu, { route: libraryRoute('user'), t, triggerRef: { current: null }, onPick: () => {}, onClose: () => {} }),
+    )
+    expect(html).toContain('降序')
+    expect(html).not.toContain('>desc<')
+    expect(html).not.toContain('↓')
   })
 })
 
@@ -213,6 +244,15 @@ describe('ItemDetailView', () => {
     expect(html).toContain('Read this')
     expect(html).toContain('Reviews')
     expect(html).toContain('导出 BibTeX')
+  })
+
+  it('labels the info fields in the UI language instead of the raw Zotero field keys', () => {
+    const html = renderToStaticMarkup(React.createElement(ItemDetailView, { store: store(), t, notify, chat, conn: readyConn, route, onBack: () => {} }))
+    expect(html).toContain('<dt>期刊名</dt>')
+    expect(html).not.toContain('<dt>publicationTitle</dt>')
+    // The raw key stays on the row for the stylesheet to hook on.
+    expect(html).toContain('data-field="publicationTitle"')
+    expect(html).toContain('<dt>DOI</dt>')
   })
 
   it('wires Show in Zotero as an enabled action; the client never renders a deep link', () => {

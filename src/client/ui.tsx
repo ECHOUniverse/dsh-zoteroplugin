@@ -33,11 +33,14 @@ export function viewErrorText(t: Translate, error: { code: string; message: stri
 }
 
 /** Icon-only ghost button with an accessible name. */
-export function IconButton(props: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; active?: boolean; size?: number }): JSX.Element {
+export function IconButton(props: { icon: IconName; label: string; onClick: () => void; disabled?: boolean; active?: boolean; size?: number; className?: string }): JSX.Element {
+  const classes = ['dshZotBtn', 'dshZotGhost', 'dshZotIconOnly']
+  if (props.active) classes.push('dshZotActive')
+  if (props.className !== undefined) classes.push(props.className)
   return (
     <button
       type="button"
-      className={`dshZotBtn dshZotGhost dshZotIconOnly${props.active ? ' dshZotActive' : ''}`}
+      className={classes.join(' ')}
       aria-label={props.label}
       title={props.label}
       aria-pressed={props.active}
@@ -50,19 +53,21 @@ export function IconButton(props: { icon: IconName; label: string; onClick: () =
 }
 
 /** Centered empty / loading / error placeholder. */
-export function Empty(props: { children: React.ReactNode }): JSX.Element {
-  return <div className="dshZotEmpty">{props.children}</div>
+export function Empty(props: { children: React.ReactNode; className?: string }): JSX.Element {
+  const classes = props.className === undefined ? 'dshZotEmpty' : `dshZotEmpty ${props.className}`
+  return <div className={classes}>{props.children}</div>
 }
 
 /** Bottom transient toast. */
-export function Toast(props: { message: string; tone?: 'info' | 'error'; onDismiss: () => void }): JSX.Element {
+export function Toast(props: { message: string; tone?: 'info' | 'error'; onDismiss: () => void; className?: string }): JSX.Element {
   const { onDismiss } = props
   useEffect(() => {
     const timer = setTimeout(onDismiss, props.tone === 'error' ? 8000 : 3500)
     return () => clearTimeout(timer)
   }, [props.message, props.tone, onDismiss])
+  const classes = props.className === undefined ? `dshZotToast ${props.tone ?? 'info'}` : `dshZotToast ${props.tone ?? 'info'} ${props.className}`
   return (
-    <div className={`dshZotToast ${props.tone ?? 'info'}`} role="status" onClick={onDismiss}>
+    <div className={classes} role="status" onClick={onDismiss}>
       {props.tone === 'error' && <Icon name="alert" size={14} />}
       <span>{props.message}</span>
     </div>
@@ -73,7 +78,7 @@ export function Toast(props: { message: string; tone?: 'info' | 'error'; onDismi
  * Ask box: type a question, Enter sends, Shift+Enter newline, Esc closes.
  * The parent decides what "send" means (chat draft submit in queue mode).
  */
-export function AskBox(props: { placeholder: string; sendLabel: string; closeLabel: string; onSend: (text: string) => void; onClose: () => void }): JSX.Element {
+export function AskBox(props: { placeholder: string; sendLabel: string; closeLabel: string; onSend: (text: string) => void; onClose: () => void; className?: string }): JSX.Element {
   const [text, setText] = useState('')
   const ref = useRef<HTMLTextAreaElement>(null)
   useEffect(() => {
@@ -84,8 +89,9 @@ export function AskBox(props: { placeholder: string; sendLabel: string; closeLab
     props.onSend(text)
     props.onClose()
   }
+  const classes = props.className === undefined ? 'dshZotAskBox' : `dshZotAskBox ${props.className}`
   return (
-    <div className="dshZotAskBox">
+    <div className={classes}>
       <textarea
         ref={ref}
         rows={2}
@@ -212,10 +218,21 @@ export function useDebouncedQuery(store: ZoteroStore, text: string): void {
   }, [store, text])
 }
 
-/** Close-on-outside-click + Escape helper for inline menus. */
-export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: () => void): void {
+/**
+ * Close-on-outside-click + Escape helper for inline menus.
+ *
+ * `triggerRef` is the button that opened the menu. A mousedown on it must not
+ * close the menu: the trigger's own click handler owns the toggle, so closing
+ * on mousedown would make the menu reopen right after it closed.
+ */
+export function useDismiss(
+  ref: React.RefObject<HTMLElement | null>,
+  onClose: () => void,
+  triggerRef?: React.RefObject<HTMLElement | null>,
+): void {
   useEffect(() => {
     const close = (event: MouseEvent): void => {
+      if (triggerRef?.current?.contains(event.target as Node)) return
       if (ref.current !== null && !ref.current.contains(event.target as Node)) onClose()
     }
     const escape = (event: KeyboardEvent): void => {
@@ -227,5 +244,5 @@ export function useDismiss(ref: React.RefObject<HTMLElement | null>, onClose: ()
       document.removeEventListener('mousedown', close)
       document.removeEventListener('keydown', escape)
     }
-  }, [ref, onClose])
+  }, [ref, onClose, triggerRef])
 }

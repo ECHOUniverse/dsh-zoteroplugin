@@ -584,6 +584,58 @@ route =
     见本节前的状态块。芯片外观、退格行为与卡片折叠仍归 V-13 真机验收。
   - 两条路径都不得静默发送。
 
+### 6.1 视觉语法（与 DSH 宿主一致）
+
+右栏标签内的所有界面共用一套语法，数值全部来自宿主令牌，定义在
+`src/client/styles.ts`（基础层）与各视图的局部规则里：
+
+- **令牌**：颜色只用 `--dsw-alias-*`（不带回退色值），圆角用
+  `--dsw-radius-xs|sm|md|lg|xl`（4/8/12/16/20px），字号用 `--dsw-font-*`。
+  层级：页面标题 16px/500、列表标题 14px/500、正文 13px、次要信息 12px；
+  11px 只留给 PDF 高亮标记徽标。
+- **按钮**：唯一语法 `.dshZotBtn`（28px 高、圆角 sm、13px）加变体
+  `.dshZotPrimary` / `.dshZotGhost` / `.dshZotIconOnly` / `.dshZotLink`。
+  状态可区分：默认、悬停（只在 `@media (hover: hover)` 下）、按下、
+  焦点（宿主焦点环）、选中/展开（`.dshZotActive` / `aria-pressed` /
+  `aria-expanded` → active 底色 + primary 文字）、禁用（0.45）、
+  忙碌（`aria-busy` 时图标旋转）。
+- **字段与复选**：`.dshZotField`（32px、`0.5px` border-l4、圆角 md、
+  bg-layer-1、聚焦边框转 `state-business-primary`）；`.dshZotCheck`（16px 可见框）。
+- **浮层**：范围/排序菜单、PDF 选区工具条、注释弹层、上下文卡片 hover 层
+  统一用宿主菜单面（`--dsw-specific-menu` + `--dsw-menu-backdrop-filter` +
+  圆角 lg + `--dsw-elevation-prominent` + `--dsw-elevation-stroke-color: border-l1`）。
+- **列表行**：圆角 md、内边距 `5px 10px`（对齐宿主文件树）、悬停 hover tint、
+  选中 active tint；标题两行截断。多选操作栏 `.dshZotSelectionBar` 吸底
+  （`position: sticky; bottom: 0`），「加载更多」排在它上方。
+- **设置卡**：步骤卡用宿主设置卡令牌（`settings-card-fill/stroke`、圆角 xl）；
+  状态行是 `.dshZotSetup` 的直接子节点，与正文同一条左边界。
+- **宽栏版心**：`@container zot (min-width: 720px)` 下列表/详情/设置内容限宽
+  880px 居中；顶栏、搜索行与连接引导条用
+  `padding-inline: max(16px, calc((100% - 880px) / 2))` 把内容推到同一条左边界。
+  阅读器页面栈不限宽（放大后必须能从左缘滚动）。
+- **错误态**：`.dshZotEmpty .dshZotErrorBox` 拉伸满宽并左对齐；原始报错另起
+  `.dshZotErrorDetail`（12px secondary）；重试用带 `0.5px border-l4` 的次要按钮
+  `.dshZotRetry`。
+- **字段与方向文案**：详情字段名走 `detail.field.*`（zh/en 成对，缺键回退原始
+  Zotero 键名），长字段（`url`/`DOI`/`extra`）在宽栏跨两列；排序方向走
+  `library.direction.*` 并配自绘 `arrowUp`/`arrowDown`。
+- **分类/标签 chip**：`0.5px border-l2` + `interactive-bg-hover` 底色（浅色下
+  `bg-layer-1` 与面板同色，chip 会退化成纯文本），悬停升到 active tint。
+- **连接引导条**：左侧 2px 状态色条（`var(--dshZotState, transparent)`），
+  文本左边界仍与列表对齐。
+- **菜单关闭**：`useDismiss(ref, onClose, triggerRef)` 忽略触发器自身的
+  `mousedown`，由触发器的 `onClick` 负责开关（否则点触发器会先关后开）。
+- **图标**：优先宿主 `@deepseek-ai/dsh-client-ui-primitives` 的
+  `Icon*OutlineRegular`（`src/client/host.ts` 懒加载、只尝试一次、失败回退
+  自绘 SVG）；文件类型用宿主 `FileTypeIcon`（未知类型归 `other`，不会返回空），
+  取不到宿主时回退自绘 file 图标。
+- **对比度**：13px 及以下文字只用 `label-primary` / `label-secondary`；
+  错误文字用 `color-mix(in srgb, state-error-primary 70%, label-primary)`。
+- **响应式与动效**：容器查询 `@container zot`（≤380px 窄栏、≥720px 宽栏）；
+  `prefers-reduced-motion` 下关闭动画。
+- **允许的硬编码**：PDF 纸张白、高亮标记色、`color-mix()` 内部、
+  `currentColor`、图标线宽。
+
 ---
 
 ## 7. Agent 工具面（M5/M6）

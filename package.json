@@ -21,7 +21,7 @@
   "publishConfig": { "access": "public", "registry": "https://registry.npmjs.org/" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
-    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-sidebar-right"] }
+    "client": { "platform": "web", "immediately": true, "inject": ["@deepseek-ai/dsh-client-ui-sidebar-right"], "external": ["@deepseek-ai/dsh-client-ui-primitives"] }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-pdfjs.mjs && node scripts/build-client.mjs",

@@ -246,7 +246,12 @@ function ZoteroApp(props: { t: TranslateFn }): JSX.Element {
       route.view === 'settings' && state.stack.length > 1 ? (): void => store.dispatch({ type: 'back' }) : undefined
     return (
       <div className="dshZotRoot">
-        <SetupView t={t} chat={chat} conn={conn} showDetail {...(onBack !== undefined ? { onBack } : {})} />
+        {/* The settings page lives outside .dshZot, so it is wrapped in one
+            here: the shared button syntax, the focus ring and the container
+            queries only apply inside .dshZot. */}
+        <div className="dshZot">
+          <SetupView t={t} chat={chat} conn={conn} showDetail {...(onBack !== undefined ? { onBack } : {})} />
+        </div>
         {toast !== null && <Toast message={toast.message} tone={toast.tone} onDismiss={dismiss} />}
       </div>
     )

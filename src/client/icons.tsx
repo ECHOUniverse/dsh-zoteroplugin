@@ -1,15 +1,26 @@
 /**
- * Minimal inline SVG icon set for the tab (no icon library dependency).
+ * Icon set for the tab.
+ *
+ * The host ships a full icon library (`@deepseek-ai/dsh-client-ui-primitives`),
+ * so every icon the host can draw is rendered by the host component and the
+ * plugin's own inline SVG is only the fallback (see `host.ts`). Both paths
+ * share one grid (16x16) and one stroke weight (1px, `non-scaling-stroke`),
+ * so a fallback icon sits next to a host icon without a visible seam.
+ *
  * All icons inherit `currentColor` and are decorative by default (callers
  * put accessible names on the buttons that contain them).
  *
  * @module @hanxu131/dsh-zotero/client/icons
  */
 
+import { hostIcon } from './host.ts'
+
 export type IconName =
   | 'back'
   | 'chevronDown'
   | 'chevronRight'
+  | 'arrowDown'
+  | 'arrowUp'
   | 'search'
   | 'sort'
   | 'folder'
@@ -34,10 +45,17 @@ export type IconName =
   | 'trash'
   | 'sparkles'
 
+/**
+ * Self-drawn paths on a 24x24 grid. They are rendered inside a 2/3 scale
+ * group so the drawing lands on the host's 16x16 grid with the same optical
+ * size as the host icons.
+ */
 const PATHS: Record<IconName, string[]> = {
   back: ['M15 4 L7 12 L15 20'],
   chevronDown: ['M5 9 L12 16 L19 9'],
   chevronRight: ['M9 5 L16 12 L9 19'],
+  arrowDown: ['M12 4 L12 20', 'M6 14 L12 20 L18 14'],
+  arrowUp: ['M12 20 L12 4', 'M6 10 L12 4 L18 10'],
   search: ['M10.5 4 a6.5 6.5 0 1 0 0 13 a6.5 6.5 0 0 0 0-13', 'M15.5 15.5 L20 20'],
   sort: ['M7 4 L7 20', 'M4 8 L7 4 L10 8', 'M17 20 L17 4', 'M14 16 L17 20 L20 16'],
   folder: ['M3 6 h5 l2 2 h11 v11 h-18 z'],
@@ -63,25 +81,39 @@ const PATHS: Record<IconName, string[]> = {
   power: ['M12 3 v8', 'M6.3 6.3 a8 8 0 1 0 11.4 0'],
 }
 
-export function Icon(props: { name: IconName; size?: number }): JSX.Element {
+/** Class every icon carries, so the shared stylesheet can size and align it. */
+const ICON_CLASS = 'dshZotIcon'
+
+/**
+ * One icon. The host component wins when the host can draw the name; the
+ * inline SVG is the fallback and shares the host's grid and stroke weight.
+ */
+export function Icon(props: { name: IconName; size?: number; className?: string }): JSX.Element {
   const size = props.size ?? 16
+  const className = props.className === undefined ? ICON_CLASS : `${ICON_CLASS} ${props.className}`
+  const Host = hostIcon(props.name)
+  if (Host !== null) {
+    return <Host size={size} className={className} aria-hidden="true" />
+  }
   return (
     <svg
-      className="dshZotIcon"
+      className={className}
       width={size}
       height={size}
-      viewBox="0 0 24 24"
+      viewBox="0 0 16 16"
       fill="none"
       stroke="currentColor"
-      strokeWidth={1.6}
+      strokeWidth={1}
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
       focusable="false"
     >
-      {PATHS[props.name].map((d) => (
-        <path key={d} d={d} />
-      ))}
+      <g transform="scale(0.6666667)">
+        {PATHS[props.name].map((d) => (
+          <path key={d} d={d} vectorEffect="non-scaling-stroke" />
+        ))}
+      </g>
     </svg>
   )
 }
