@@ -8,7 +8,9 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/badge/npm-%40hanxu131%2Fdsh--zotero--0.2.0-CB3837.svg)](https://www.npmjs.com/package/@hanxu131/dsh-zotero)
+[![GitHub](https://img.shields.io/badge/GitHub-dsh--zoteroplugin-181717.svg)](https://github.com/ECHOUniverse/dsh-zoteroplugin)
 [![DSH Desktop](https://img.shields.io/badge/DSH_Desktop-%E2%89%A5_0.2.1--rc.1%2C_%3C_0.3.0-blue.svg)](https://github.com/deepseek-ai/deepseek-harness)
+[![DeepSeek Harness Plugins](https://img.shields.io/badge/DeepSeek%20Harness%20Plugins-dsh--plugin-4d6bfe.svg)](https://github.com/topics/dsh-plugin)
 [![Zotero](https://img.shields.io/badge/Zotero-10%2B-CC2936.svg)](https://www.zotero.org/)
 
 A standalone [Zotero](https://www.zotero.org/) plugin for
@@ -44,6 +46,20 @@ do the same on your behalf.
 - **UI languages** — Simplified Chinese and English, following the DSH host
   language.
 
+## Screenshots
+
+Real captures from DSH Desktop 0.2.2 with the plugin installed — light and
+dark themes, no mockups.
+
+![Searching the Zotero library in the DSH right-sidebar tab](docs/screenshots/library-search.png)
+*Search metadata or full text from the right-sidebar tab; the tab bar shows the Zotero connection status.*
+
+![PDF reader with an assistant highlight and the chat that produced it](docs/screenshots/pdf-highlight.png)
+*Ask the assistant to open a paper and highlight a passage — the quote lands in the PDF reader as a session highlight next to the chat.*
+
+![PDF reader in the dark theme](docs/screenshots/dark-pdf-highlight.png)
+*The same reader with the DSH dark theme; highlights, annotations, and page controls stay in place.*
+
 ## Requirements
 
 - DSH Desktop `>=0.2.1-rc.1 <0.3.0-0`
@@ -64,7 +80,7 @@ From a local checkout (symlink install; the mapping lives in
 [cordis.patch.yml](cordis.patch.yml)):
 
 ```bash
-dsh plugin --profile desktop add link:/path/to/zoteroplugin-dsh
+dsh plugin --profile desktop add link:/path/to/dsh-zoteroplugin
 ```
 
 After installing, fully quit DSH and start it again so the plugin's host

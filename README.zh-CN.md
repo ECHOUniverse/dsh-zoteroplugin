@@ -8,7 +8,9 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![npm](https://img.shields.io/badge/npm-%40hanxu131%2Fdsh--zotero--0.2.0-CB3837.svg)](https://www.npmjs.com/package/@hanxu131/dsh-zotero)
+[![GitHub](https://img.shields.io/badge/GitHub-dsh--zoteroplugin-181717.svg)](https://github.com/ECHOUniverse/dsh-zoteroplugin)
 [![DSH Desktop](https://img.shields.io/badge/DSH_Desktop-%E2%89%A5_0.2.1--rc.1%2C_%3C_0.3.0-blue.svg)](https://github.com/deepseek-ai/deepseek-harness)
+[![DeepSeek Harness Plugins](https://img.shields.io/badge/DeepSeek%20Harness%20Plugins-dsh--plugin-4d6bfe.svg)](https://github.com/topics/dsh-plugin)
 [![Zotero](https://img.shields.io/badge/Zotero-10%2B-CC2936.svg)](https://www.zotero.org/)
 
 面向 [DeepSeek Harness（DSH）](https://github.com/deepseek-ai/deepseek-harness)
@@ -37,6 +39,19 @@ Zotero 文库——检索、条目详情、带注释与高亮的 PDF 阅读器�
   （服务端构造，平台白名单命令）。
 - **界面语言**——简体中文与英文，跟随 DSH 宿主语言。
 
+## 截图
+
+以下为 DSH 桌面版 0.2.2 安装本插件后的真实截图（浅色与深色主题），非原型图。
+
+![在 DSH 右栏标签中检索 Zotero 文库](docs/screenshots/library-search.png)
+*在右栏标签内按元数据或全文检索；标签栏同时显示 Zotero 连接状态。*
+
+![PDF 阅读器中的助手高亮与产生它的会话](docs/screenshots/pdf-highlight.png)
+*让助手打开论文并高亮段落，引文以会话高亮落在 PDF 阅读器中，与对话并排。*
+
+![深色主题下的 PDF 阅读器](docs/screenshots/dark-pdf-highlight.png)
+*同一阅读器在 DSH 深色主题下的效果；高亮、注释与翻页控件保持不变。*
+
 ## 要求
 
 - DSH 桌面版 `>=0.2.1-rc.1 <0.3.0-0`
@@ -56,7 +71,7 @@ dsh plugin --profile desktop add @hanxu131/dsh-zotero
 [cordis.patch.yml](cordis.patch.yml)）：
 
 ```bash
-dsh plugin --profile desktop add link:/path/to/zoteroplugin-dsh
+dsh plugin --profile desktop add link:/path/to/dsh-zoteroplugin
 ```
 
 安装后**完全退出并重启 DSH**，插件宿主半（Agent 工具与路由）才会装载。
