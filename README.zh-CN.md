@@ -7,7 +7,7 @@
 [English](README.md) | **简体中文**
 
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
-[![npm](https://img.shields.io/badge/npm-%40hanxu131%2Fdsh--zotero--0.2.2-CB3837.svg)](https://www.npmjs.com/package/@hanxu131/dsh-zotero)
+[![npm](https://img.shields.io/badge/npm-%40hanxu131%2Fdsh--zotero--0.2.3-CB3837.svg)](https://www.npmjs.com/package/@hanxu131/dsh-zotero)
 [![GitHub](https://img.shields.io/badge/GitHub-dsh--zoteroplugin-181717.svg)](https://github.com/ECHOUniverse/dsh-zoteroplugin)
 [![DSH Desktop](https://img.shields.io/badge/DSH_Desktop-%E2%89%A5_0.2.3--alpha.2%2C_%3C_0.3.0-blue.svg)](https://github.com/deepseek-ai/deepseek-harness)
 [![DeepSeek Harness Plugins](https://img.shields.io/badge/DeepSeek%20Harness%20Plugins-dsh--plugin-4d6bfe.svg)](https://github.com/topics/dsh-plugin)

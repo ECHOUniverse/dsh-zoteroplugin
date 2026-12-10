@@ -1,6 +1,6 @@
 {
   "name": "@hanxu131/dsh-zotero",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "DSH 内访问与操作 Zotero 文库的独立插件（右侧标签：检索、详情、PDF、注释、高亮与 Agent 工具）",
   "type": "module",
   "main": "lib/index.js",
